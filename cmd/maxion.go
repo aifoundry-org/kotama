@@ -69,3 +69,6 @@ func infoCmd(_ *shell.Interface, _ []string) (string, error) {
 func Target() (name string, freq uint32) {
 	return soc.Model(), 0
 }
+
+// Mark writes a bring-up progress marker to the SP mailbox.
+func Mark(v uint32) { soc.Mark(v) }

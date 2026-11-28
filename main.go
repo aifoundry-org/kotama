@@ -29,6 +29,7 @@ func init() {
 }
 
 func main() {
+	cmd.Mark(0x7a6d0010)
 	banner := fmt.Sprintf("%s/%s (%s) • %s",
 		runtime.GOOS, runtime.GOARCH, runtime.Version(), "こたま")
 
