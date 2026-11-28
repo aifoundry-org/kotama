@@ -24,6 +24,12 @@ func init() {
 	Terminal = maxion.Console
 
 	shell.Add(shell.Cmd{
+		Name: "harts",
+		Help: "parked secondary harts msip wake counts",
+		Fn:   hartsCmd,
+	})
+
+	shell.Add(shell.Cmd{
 		Name: "fw",
 		Help: "firmware trap layer (rdtime emulation) check",
 		Fn:   fwCmd,
@@ -72,3 +78,7 @@ func Target() (name string, freq uint32) {
 
 // Mark writes a bring-up progress marker to the SP mailbox.
 func Mark(v uint32) { soc.Mark(v) }
+
+func hartsCmd(_ *shell.Interface, _ []string) (string, error) {
+	return fmt.Sprintf("parked wakes: hart1 %d hart2 %d hart3 %d\n", soc.Parked(1), soc.Parked(2), soc.Parked(3)), nil
+}
