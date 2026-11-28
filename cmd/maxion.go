@@ -99,7 +99,17 @@ func Target() (name string, freq uint32) {
 func Mark(v uint32) { soc.Mark(v) }
 
 func hartsCmd(_ *shell.Interface, _ []string) (string, error) {
-	return fmt.Sprintf("parked wakes: hart1 %d hart2 %d hart3 %d\n", soc.Parked(1), soc.Parked(2), soc.Parked(3)), nil
+	var res bytes.Buffer
+
+	fmt.Fprintf(&res, "parked wakes: hart1 %d hart2 %d hart3 %d\n", soc.Parked(1), soc.Parked(2), soc.Parked(3))
+	fmt.Fprintf(&res, "GOMAXPROCS %d, harts running Ms %d\n", runtime.GOMAXPROCS(-1), soc.SMPHarts())
+
+	for h := 0; h < 4; h++ {
+		w, ns := soc.HartIdleStats(h)
+		fmt.Fprintf(&res, "hart%d idle: %d waits, %v, wakes sent %d\n", h, w, time.Duration(ns), soc.Wakes(h))
+	}
+
+	return res.String(), nil
 }
 
 func pmpCmd(_ *shell.Interface, arg []string) (string, error) {
