@@ -25,6 +25,8 @@ func smpPC(i int) uintptr
 func smpCall(pc uintptr, a0 uint64, a1 uint64) uint64
 
 // shared test area: lock word, counter on the next cache line
+var setArea []uint64
+
 var smpArea struct {
 	_    [64]byte
 	lock uint32
@@ -39,8 +41,8 @@ func init() {
 	shell.Add(shell.Cmd{
 		Name:    "smptest",
 		Args:    3,
-		Pattern: regexp.MustCompile(`^smptest (amoadd|lrsc|lock|lrst|st) (\d+) (\d+)$`),
-		Syntax:  "<amoadd|lrsc|lock|lrst|st> <harts> <iterations>",
+		Pattern: regexp.MustCompile(`^smptest (amoadd|lrsc|lock|lrst|st|lrset) (\d+) (\d+)$`),
+		Syntax:  "<amoadd|lrsc|lock|lrst|st|lrset> <harts> <iterations>",
 		Help:    "raw multi-hart atomics test on parked harts (+ hart 0)",
 		Fn:      smptestCmd,
 	})
@@ -56,7 +58,7 @@ func smptestCmd(_ *shell.Interface, arg []string) (string, error) {
 		return "", fmt.Errorf("harts must be 1-4")
 	}
 
-	pc := smpPC(map[string]int{"amoadd": 0, "lrsc": 1, "lock": 2, "lrst": 3, "st": 4}[arg[0]])
+	pc := smpPC(map[string]int{"amoadd": 0, "lrsc": 1, "lock": 2, "lrst": 3, "st": 4, "lrset": 5}[arg[0]])
 
 	addr := uint64(uintptr(unsafe.Pointer(&smpArea.ctr)))
 	if arg[0] == "lock" {
@@ -67,7 +69,25 @@ func smptestCmd(_ *shell.Interface, arg []string) (string, error) {
 	atomic.StoreUint64(&smpArea.ctr, 0)
 
 	own := arg[0] == "lrst" || arg[0] == "st"
+	set := arg[0] == "lrset"
+
+	if set && setArea == nil {
+		setArea = make([]uint64, (1<<20)/8)
+	}
+
+	setBase := uintptr(0)
+	if set {
+		setBase = (uintptr(unsafe.Pointer(&setArea[0])) + 0x3ffff) &^ 0x3ffff
+	}
+
+	setWord := func(off uintptr) *uint64 { return (*uint64)(unsafe.Pointer(setBase + off)) }
+
 	hartAddr := func(h int) uint64 {
+		if set {
+			atomic.StoreUint64(setWord(uintptr(h)*0x10000), 0)
+			atomic.StoreUint64(setWord(0x40000), 0)
+			return uint64(setBase + uintptr(h)*0x10000)
+		}
 		if own {
 			atomic.StoreUint64(&smpArea.own[h], 0)
 			return uint64(uintptr(unsafe.Pointer(&smpArea.own[h])))
@@ -75,7 +95,7 @@ func smptestCmd(_ *shell.Interface, arg []string) (string, error) {
 		return addr
 	}
 
-	for h := 0; h < harts; h++ {
+	for h := 1; h < harts; h++ {
 		hartAddr(h)
 	}
 
@@ -92,7 +112,7 @@ func smptestCmd(_ *shell.Interface, arg []string) (string, error) {
 		seq[h] = s
 	}
 
-	r0 := smpCall(pc, uint64(uintptr(unsafe.Pointer(&smpArea.own[0])))*b2u(own)+addr*b2u(!own), n)
+	r0 := smpCall(pc, hartAddr(0), n)
 	t0 := time.Since(start)
 
 	fmt.Fprintf(&res, "hart 0: result %d (%v)\n", r0, t0)
@@ -104,6 +124,18 @@ func smptestCmd(_ *shell.Interface, arg []string) (string, error) {
 
 	el := time.Since(start)
 	got := atomic.LoadUint64(&smpArea.ctr)
+
+	if set {
+		got = 0
+		for h := 0; h < harts; h++ {
+			got += atomic.LoadUint64(setWord(uintptr(h) * 0x10000))
+		}
+		y := atomic.LoadUint64(setWord(0x40000))
+		fmt.Fprintf(&res, "shared Y %d (want %d)\n", y, uint64(harts)*n)
+		if y != uint64(harts)*n {
+			got = 0
+		}
+	}
 
 	if own {
 		got = 0

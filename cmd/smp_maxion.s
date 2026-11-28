@@ -98,6 +98,30 @@ done:
 	MOV	(A0), A0
 	RET
 
+// RTLMAX-635 set conflict probe: own line X = A0 (256 KiB aligned region,
+// hart lines 64 KiB apart, so same L1/L2 set), shared line Y = region +
+// 256 KiB (same set): LR X (E state), plain increment of X, then amoadd Y,
+// so that the other harts amoadd on Y probe a line in the set of X
+TEXT ·smpLRSet(SB),NOSPLIT|NOFRAME,$0
+	MOV	$0x3ffff, A6
+	XOR	$-1, A6, A6
+	AND	A0, A6, A6
+	MOV	$0x40000, A7
+	ADD	A7, A6, A6		// A6 = Y
+	MOV	$1, A4
+loop:
+	BEQ	A1, ZERO, done
+	LRD	(A0), A3
+	MOV	(A0), A3
+	ADD	$1, A3, A3
+	MOV	A3, (A0)
+	AMOADDD	A4, (A6), A5
+	SUB	$1, A1, A1
+	JMP	loop
+done:
+	MOV	(A0), A0
+	RET
+
 // func smpPC(i int) uintptr
 TEXT ·smpPC(SB),NOSPLIT,$0-16
 	MOV	i+0(FP), A0
@@ -113,6 +137,9 @@ TEXT ·smpPC(SB),NOSPLIT,$0-16
 	MOV	$3, A2
 	BEQ	A0, A2, ret
 	MOV	$·smpSt(SB), A1
+	MOV	$4, A2
+	BEQ	A0, A2, ret
+	MOV	$·smpLRSet(SB), A1
 ret:
 	MOV	A1, ret+8(FP)
 	RET
