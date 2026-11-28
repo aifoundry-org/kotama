@@ -1,0 +1,128 @@
+// Copyright (c) The kotama Authors. All Rights Reserved.
+//
+// Use of this source code is governed by the license
+// that can be found in the LICENSE file.
+
+//go:build maxion
+
+package cmd
+
+import (
+	"bytes"
+	"fmt"
+	"regexp"
+	"strconv"
+	"sync/atomic"
+	"time"
+	"unsafe"
+
+	"github.com/usbarmory/tamago-example/shell"
+
+	soc "github.com/usbarmory/tamago/soc/aifoundry/etsoc1/maxion"
+)
+
+func smpPC(i int) uintptr
+func smpCall(pc uintptr, a0 uint64, a1 uint64) uint64
+
+// shared test area: lock word, counter on the next cache line
+var smpArea struct {
+	_    [64]byte
+	lock uint32
+	_    [60]byte
+	ctr  uint64
+	_    [56]byte
+	own  [8]uint64 // one shared line, a word per hart
+	_    [64]byte
+}
+
+func init() {
+	shell.Add(shell.Cmd{
+		Name:    "smptest",
+		Args:    3,
+		Pattern: regexp.MustCompile(`^smptest (amoadd|lrsc|lock|lrst|st) (\d+) (\d+)$`),
+		Syntax:  "<amoadd|lrsc|lock|lrst|st> <harts> <iterations>",
+		Help:    "raw multi-hart atomics test on parked harts (+ hart 0)",
+		Fn:      smptestCmd,
+	})
+}
+
+func smptestCmd(_ *shell.Interface, arg []string) (string, error) {
+	var res bytes.Buffer
+
+	harts, _ := strconv.Atoi(arg[1])
+	n, _ := strconv.ParseUint(arg[2], 10, 64)
+
+	if harts < 1 || harts > 4 {
+		return "", fmt.Errorf("harts must be 1-4")
+	}
+
+	pc := smpPC(map[string]int{"amoadd": 0, "lrsc": 1, "lock": 2, "lrst": 3, "st": 4}[arg[0]])
+
+	addr := uint64(uintptr(unsafe.Pointer(&smpArea.ctr)))
+	if arg[0] == "lock" {
+		addr = uint64(uintptr(unsafe.Pointer(&smpArea.lock)))
+	}
+
+	atomic.StoreUint32(&smpArea.lock, 0)
+	atomic.StoreUint64(&smpArea.ctr, 0)
+
+	own := arg[0] == "lrst" || arg[0] == "st"
+	hartAddr := func(h int) uint64 {
+		if own {
+			atomic.StoreUint64(&smpArea.own[h], 0)
+			return uint64(uintptr(unsafe.Pointer(&smpArea.own[h])))
+		}
+		return addr
+	}
+
+	for h := 0; h < harts; h++ {
+		hartAddr(h)
+	}
+
+	seq := make([]uint64, harts)
+	start := time.Now()
+
+	for h := 1; h < harts; h++ {
+		s, err := soc.PostTask(h, pc, hartAddr(h), n)
+
+		if err != nil {
+			return "", fmt.Errorf("hart %d: %v", h, err)
+		}
+
+		seq[h] = s
+	}
+
+	r0 := smpCall(pc, uint64(uintptr(unsafe.Pointer(&smpArea.own[0])))*b2u(own)+addr*b2u(!own), n)
+	t0 := time.Since(start)
+
+	fmt.Fprintf(&res, "hart 0: result %d (%v)\n", r0, t0)
+
+	for h := 1; h < harts; h++ {
+		r, err := soc.WaitTask(h, seq[h], 60*time.Second)
+		fmt.Fprintf(&res, "hart %d: result %d %v\n", h, r, err)
+	}
+
+	el := time.Since(start)
+	got := atomic.LoadUint64(&smpArea.ctr)
+
+	if own {
+		got = 0
+		for h := 0; h < harts; h++ {
+			got += atomic.LoadUint64(&smpArea.own[h])
+		}
+	}
+	want := uint64(harts) * n
+
+	fmt.Fprintf(&res, "%s %d harts x %d: counter %d, want %d, lost %d: %s (%v, %.1f ns/op/hart)\n",
+		arg[0], harts, n, got, want, int64(want)-int64(got),
+		map[bool]string{true: "PASS", false: "FAIL"}[got == want], el, float64(el.Nanoseconds())/float64(n))
+
+	return res.String(), nil
+}
+
+func b2u(b bool) uint64 {
+	if b {
+		return 1
+	}
+	return 0
+}
