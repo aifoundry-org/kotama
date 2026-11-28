@@ -1,0 +1,93 @@
+
+tamago/riscv64 (go1.27.4) • こたま
+
+[36mbuild						 # build information
+cat		<path>				 # show file contents
+date		(<time in RFC339 format>)?	 # show/change runtime date and time
+exit						 # close session
+halt						 # halt the machine
+help						 # this help
+info						 # device information
+kem						 # benchmark post-quantum KEM
+ls		(<path>)?			 # list directory contents
+metrics						 # show runtime metrics
+msip		<hart>				 # machine-level software interrupt
+peek		<hex addr> <size>		 # memory display (use with caution)
+poke		<hex addr> <hex value>		 # memory write   (use with caution)
+rand						 # gather 32 random bytes
+stack						 # goroutine stack trace (current)
+stackall					 # goroutine stack trace (all)
+test						 # launch tests
+uptime						 # show system running time
+[0m
+[31m> [0minfo
+SoC ..........: ET-SoC-1 Maxion Core (rv64acdfimsu)
+Runtime ......: go1.27.4 tamago/riscv64 hart 0
+RAM ..........: 0x80000000-0xc0000000 (1024 MiB)
+Text .........: 0x80010000-0x800f9440 (933 KiB)
+Data .........: 0x8024f440-0x80284588 (212 KiB)
+Timebase .....: 9330000 Hz (CLINT mtime 39907646)
+
+[31m> [0muptime
+5.9882586s
+[31m> [0mtest
+-- launched 5 test goroutines ---------------------------------------------------
+-- fs ---------------------------------------------------------------------------
+listing /dev:
+ null (0 bytes)
+ random (0 bytes)
+ urandom (0 bytes)
+ zero (0 bytes)
+reading 20 bytes from /dev/random
+read /dev/random (20 bytes): d388162c63670c52a8428400caf990d0eca07491
+writing 12 bytes to /dir/tamago.txt
+read /dir/tamago.txt (12 bytes)
+listing /dir:
+ tamago.txt (12 bytes)
+-- rng --------------------------------------------------------------------------
+10 reads of 32 random bytes
+  ad4877834dc79da7d411e138d3cd4d8c74ad2486829bfaadaf120413367d9c54
+  8223b87abc9a48be7c0d6f2963ce7854d37587c0296b60ea5e98341bef397d9a
+  4f148d7c9759e20bd83f53e354a46d32f1a2a19f93a6d7899dec57d25f6474d6
+  358baa5bff2a5bddba259a53ab607da36b1a0a02a4e6da4a2c5b0805750cd924
+  3731ebcab6b7ef547938be833a3f00b40ec48e00a461cc900821f6a28ddc76f8
+  4fb65031352a585eb4e30eec7c7ec90ddb596177858f1e854a691a7822a5b4ef
+  6d5be1b33bdcdd199ae80a1dcd8ec0511e05f8892ddc5ed870878b5323429f6c
+  f16b8775b4a9b91dc7c4105f8e4c4843172ab85fd683559ba3619bcd5373d359
+  d39d03b70093fc758b17243361457559a99e61130a531decdfd9ef26d25edc73
+  637c2fb26bfe14b535a1814801b8dc00cab20abe5843c38e660feeaa8ebf3465
+done (668.1µs)
+single read of 3200 random bytes
+  0a592ddfb6bcafea1966cd16169a35089f907ef6072bba09892032443b0b746b
+  ...
+  69cacefbb7629e9946d0a23b23e5aa082d85786074ed4285c9960b652a889dc7
+done (153.8µs)
+-- post-quantum KEM -------------------------------------------------------------
+mlkem 7e62bfb0e110967940082ce7ad9d4911c9265faf9fea8d29dd70d55b8eaf9267c87e2926266b4709ac13e77581b7ace1eda71a6db39b81f50120e0810d8a21c3 (8.0684ms)
+-- timer event 100ms (actual 100.2919ms) ----------------------------------------
+-- timer sleep 100ms (actual 100.3285ms) ----------------------------------------
+-- completed all test goroutines (102.7515ms) -----------------------------------
+
+[31m> [0mstackall
+goroutine profile: total 3
+1 @ 0x80041ec8 0x8006a7ca 0x800c7c1e 0x800c79cc 0x800c55c0 0x800deaac 0x800d6dc0 0x800d6f36 0x800d7108 0x800d73a8 0x800e28a4 0x80047c34 0x8006fe8c
+#	0x800c7c1d	runtime/pprof.writeRuntimeProfile+0x8d					runtime/pprof/pprof.go:848
+#	0x800c79cb	runtime/pprof.writeGoroutine+0x53					runtime/pprof/pprof.go:781
+#	0x800c55bf	runtime/pprof.(*Profile).WriteTo+0xff					runtime/pprof/pprof.go:405
+#	0x800deaab	github.com/usbarmory/kotama/cmd.stackallCmd+0x4b			github.com/usbarmory/kotama/cmd/common.go:114
+#	0x800d6dbf	github.com/usbarmory/tamago-example/shell.(*Interface).handleLine+0x107	github.com/usbarmory/tamago-example@v0.0.0-20261009094555-613202bc3043/shell/terminal.go:61
+#	0x800d6f35	github.com/usbarmory/tamago-example/shell.(*Interface).readLine+0xf5	github.com/usbarmory/tamago-example@v0.0.0-20261009094555-613202bc3043/shell/terminal.go:86
+#	0x800d7107	github.com/usbarmory/tamago-example/shell.(*Interface).handle+0x13f	github.com/usbarmory/tamago-example@v0.0.0-20261009094555-613202bc3043/shell/terminal.go:121
+#	0x800d73a7	github.com/usbarmory/tamago-example/shell.(*Interface).Start+0x237	github.com/usbarmory/tamago-example@v0.0.0-20261009094555-613202bc3043/shell/terminal.go:146
+#	0x800e28a3	main.main+0x103								./main.go:40
+#	0x80047c33	runtime.main+0x2eb							runtime/proc.go:303
+
+1 @ 0x8006b26e 0x8001d6c8 0x8001d2d6 0x800dbc52 0x8006fe8c
+#	0x800dbc51	github.com/usbarmory/tamago/riscv64.(*CPU).ServiceInterrupts+0x69	github.com/usbarmory/tamago@v1.27.4/riscv64/irq.go:73
+
+1 @ 0x8006b26e 0x8006c7a0 0x800db74c 0x8006fe8c
+#	0x8006c79f	os/signal.signal_recv+0xb7	runtime/sigqueue_tamago.go:69
+#	0x800db74b	os/signal.loop+0x1b		os/signal/signal_tamago.go:21
+
+
+[31m> [0mqemu-system-riscv64: terminating on signal 15 from pid 2222569 (timeout)
