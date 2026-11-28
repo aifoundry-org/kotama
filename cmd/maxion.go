@@ -10,7 +10,9 @@ package cmd
 import (
 	"bytes"
 	"fmt"
+	"regexp"
 	"runtime"
+	"time"
 
 	"github.com/usbarmory/tamago-example/shell"
 
@@ -27,6 +29,21 @@ func init() {
 		Name: "harts",
 		Help: "parked secondary harts msip wake counts",
 		Fn:   hartsCmd,
+	})
+
+	shell.Add(shell.Cmd{
+		Name:    "pmp",
+		Args:    1,
+		Pattern: regexp.MustCompile(`^pmp(?: (null))?$`),
+		Syntax:  "(null)",
+		Help:    "PMP entries and granularity, null: install the nil guard",
+		Fn:      pmpCmd,
+	})
+
+	shell.Add(shell.Cmd{
+		Name: "idle",
+		Help: "idle governor statistics (wfi until the next timer)",
+		Fn:   idleCmd,
 	})
 
 	shell.Add(shell.Cmd{
@@ -83,4 +100,34 @@ func Mark(v uint32) { soc.Mark(v) }
 
 func hartsCmd(_ *shell.Interface, _ []string) (string, error) {
 	return fmt.Sprintf("parked wakes: hart1 %d hart2 %d hart3 %d\n", soc.Parked(1), soc.Parked(2), soc.Parked(3)), nil
+}
+
+func pmpCmd(_ *shell.Interface, arg []string) (string, error) {
+	var res bytes.Buffer
+
+	if arg[0] == "null" {
+		if err := soc.GuardNull(); err != nil {
+			return "", err
+		}
+	}
+
+	for i, e := range soc.PMP() {
+		fmt.Fprintf(&res, "pmp%d %s\n", i, e)
+	}
+
+	g, a, err := soc.PMPGranularity()
+	fmt.Fprintf(&res, "granularity %d bytes, pmpaddr all-ones reads %#x (%v)\n", g, a, err)
+
+	return res.String(), nil
+}
+
+func idleCmd(_ *shell.Interface, _ []string) (string, error) {
+	w0, ns0 := soc.IdleStats()
+	t0 := time.Now()
+	time.Sleep(1 * time.Second)
+	el := time.Since(t0)
+	w1, ns1 := soc.IdleStats()
+
+	return fmt.Sprintf("1s sleep took %v: %d wfi waits, idle %.2f%% (total %d waits, %v idle)\n",
+		el, w1-w0, 100*float64(ns1-ns0)/float64(el.Nanoseconds()), w1, time.Duration(ns1)), nil
 }
