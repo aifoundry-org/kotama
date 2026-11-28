@@ -22,6 +22,28 @@ var RV64 = soc.RV64
 
 func init() {
 	Terminal = maxion.Console
+
+	shell.Add(shell.Cmd{
+		Name: "fw",
+		Help: "firmware trap layer (rdtime emulation) check",
+		Fn:   fwCmd,
+	})
+}
+
+func fwCmd(_ *shell.Interface, _ []string) (string, error) {
+	var res bytes.Buffer
+
+	mtvec, fw, chain := soc.TrapLayer()
+	n0 := soc.Emulated()
+	m0 := soc.CLINT.Mtime()
+	t := soc.ReadTime()
+	m1 := soc.CLINT.Mtime()
+
+	fmt.Fprintf(&res, "mtvec %#x fwTrap %#x chain %#x\n", mtvec, fw, chain)
+	fmt.Fprintf(&res, "rdtime %d (mtime %d..%d, in window %v)\n", t, m0, m1, m0 <= t && t <= m1)
+	fmt.Fprintf(&res, "emulated %d -> %d\n", n0, soc.Emulated())
+
+	return res.String(), nil
 }
 
 func infoCmd(_ *shell.Interface, _ []string) (string, error) {
