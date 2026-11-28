@@ -95,15 +95,18 @@ func smptestCmd(_ *shell.Interface, arg []string) (string, error) {
 		return addr
 	}
 
-	for h := 1; h < harts; h++ {
-		hartAddr(h)
+
+	// all addresses (and test words reset) before any hart starts
+	addrs := make([]uint64, harts)
+	for h := range addrs {
+		addrs[h] = hartAddr(h)
 	}
 
 	seq := make([]uint64, harts)
 	start := time.Now()
 
 	for h := 1; h < harts; h++ {
-		s, err := soc.PostTask(h, pc, hartAddr(h), n)
+		s, err := soc.PostTask(h, pc, addrs[h], n)
 
 		if err != nil {
 			return "", fmt.Errorf("hart %d: %v", h, err)
@@ -112,7 +115,7 @@ func smptestCmd(_ *shell.Interface, arg []string) (string, error) {
 		seq[h] = s
 	}
 
-	r0 := smpCall(pc, hartAddr(0), n)
+	r0 := smpCall(pc, addrs[0], n)
 	t0 := time.Since(start)
 
 	fmt.Fprintf(&res, "hart 0: result %d (%v)\n", r0, t0)
