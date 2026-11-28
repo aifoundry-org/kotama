@@ -41,8 +41,8 @@ func init() {
 	shell.Add(shell.Cmd{
 		Name:    "smptest",
 		Args:    3,
-		Pattern: regexp.MustCompile(`^smptest (amoadd|lrsc|lock|lrst|st|lrset) (\d+) (\d+)$`),
-		Syntax:  "<amoadd|lrsc|lock|lrst|st|lrset> <harts> <iterations>",
+		Pattern: regexp.MustCompile(`^smptest (amoadd|lrsc|lock|lrst|st|lrset|set) (\d+) (\d+)$`),
+		Syntax:  "<amoadd|lrsc|lock|lrst|st|lrset|set> <harts> <iterations>",
 		Help:    "raw multi-hart atomics test on parked harts (+ hart 0)",
 		Fn:      smptestCmd,
 	})
@@ -58,7 +58,7 @@ func smptestCmd(_ *shell.Interface, arg []string) (string, error) {
 		return "", fmt.Errorf("harts must be 1-4")
 	}
 
-	pc := smpPC(map[string]int{"amoadd": 0, "lrsc": 1, "lock": 2, "lrst": 3, "st": 4, "lrset": 5}[arg[0]])
+	pc := smpPC(map[string]int{"amoadd": 0, "lrsc": 1, "lock": 2, "lrst": 3, "st": 4, "lrset": 5, "set": 6}[arg[0]])
 
 	addr := uint64(uintptr(unsafe.Pointer(&smpArea.ctr)))
 	if arg[0] == "lock" {
@@ -69,7 +69,7 @@ func smptestCmd(_ *shell.Interface, arg []string) (string, error) {
 	atomic.StoreUint64(&smpArea.ctr, 0)
 
 	own := arg[0] == "lrst" || arg[0] == "st"
-	set := arg[0] == "lrset"
+	set := arg[0] == "lrset" || arg[0] == "set"
 
 	if set && setArea == nil {
 		setArea = make([]uint64, (1<<20)/8)
@@ -131,7 +131,7 @@ func smptestCmd(_ *shell.Interface, arg []string) (string, error) {
 			got += atomic.LoadUint64(setWord(uintptr(h) * 0x10000))
 		}
 		y := atomic.LoadUint64(setWord(0x40000))
-		fmt.Fprintf(&res, "shared Y %d (want %d)\n", y, uint64(harts)*n)
+		fmt.Fprintf(&res, "own X total %d, shared Y %d (want %d each)\n", got, y, uint64(harts)*n)
 		if y != uint64(harts)*n {
 			got = 0
 		}
