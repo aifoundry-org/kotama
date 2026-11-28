@@ -48,6 +48,8 @@ func fwCmd(_ *shell.Interface, _ []string) (string, error) {
 	fmt.Fprintf(&res, "mtvec %#x fwTrap %#x chain %#x\n", mtvec, fw, chain)
 	fmt.Fprintf(&res, "rdtime %d (mtime %d..%d, in window %v)\n", t, m0, m1, m0 <= t && t <= m1)
 	fmt.Fprintf(&res, "emulated %d -> %d, misaligned %d\n", n0, soc.Emulated(), soc.Misaligned())
+	ms, frames, rt, mis := soc.TrapStats()
+	fmt.Fprintf(&res, "sscratch %#x frames %#x\nrdtime %v misaligned %v\n", ms, frames, rt, mis)
 
 	return res.String(), nil
 }
